@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>سيستم عماد صموئيل للحضور والانصراف</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Cairo', sans-serif; background-color: #f1f5f9; }
+        .card-shadow { box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05); }
+        .page { display: none; }
+        .page.active { display: block; }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <!-- 1. شاشة تفعيل السيستم -->
+    <div id="licenseScreen" class="hidden fixed inset-0 bg-gray-900 bg-opacity-95 z-50 flex items-center justify-center p-4">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl w-full max-w-md text-center">
+            <h2 class="text-2xl font-bold mb-2 text-gray-800">تفعيل النظام</h2>
+            <p class="text-gray-500 mb-6">الرجاء إدخال كود التفعيل المخصص لشركتكم.</p>
+            <textarea id="licenseInput" class="w-full p-3 border rounded-xl mb-4 text-center text-sm tracking-widest h-24" placeholder="ضع كود التفعيل هنا..."></textarea>
+            <button onclick="activateLicense()" class="w-full bg-yellow-500 text-white p-3 rounded-xl font-bold hover:bg-yellow-600 text-lg">تفعيل</button>
+            <p id="licenseError" class="text-red-500 mt-3 hidden font-semibold">كود غير صحيح!</p>
+            <hr class="my-4">
+            <button onclick="showOwnerLogin()" class="w-full bg-green-600 text-white p-3 rounded-xl font-bold hover:bg-green-700 text-lg">👑 دخول المالك</button>
+        </div>
+    </div>
+
+    <!-- 2. شاشة دخول المالك (مخفية الحروف) -->
+    <div id="ownerLoginModal" class="hidden fixed inset-0 bg-gray-900 bg-opacity-95 z-[60] flex items-center justify-center p-4">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl w-full max-w-sm text-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 mx-auto text-green-600 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
+            <h2 class="text-2xl font-bold mb-6 text-gray-800">دخول المالك</h2>
+            <input type="password" id="ownerPassInput" class="w-full p-3 border rounded-xl mb-4 text-center text-xl tracking-widest" placeholder="••••••••">
+            <button onclick="tryOwnerLogin()" class="w-full bg-green-600 text-white p-3 rounded-xl font-bold hover:bg-green-700">دخول</button>
+            <button onclick="hideOwnerLogin()" class="w-full mt-2 text-gray-500 font-semibold py-2 hover:text-gray-800">إلغاء</button>
+            <p id="ownerLoginError" class="text-red-500 mt-3 hidden font-semibold">كلمة المرور غير صحيحة!</p>
+        </div>
+    </div>
+
+    <div class="max-w-6xl mx-auto">
+        <!-- الترويسة -->
+        <div id="appHeader" class="bg-gradient-to-l from-blue-800 to-indigo-600 text-white p-4 rounded-2xl shadow-xl mb-6 flex flex-wrap justify-between items-center gap-4 hidden">
+            <div>
+                <h1 class="text-xl font-extrabold">سيستم عماد صموئيل للحضور والانصراف</h1>
+                <p class="text-blue-200 text-sm" id="headerCompanyName">شركتي</p>
+            </div>
+            <div class="flex gap-2 flex-wrap">
+                <button onclick="showPage('dashboard')" class="bg-white/20 hover:bg-white/30 px-4 py-2 rounded-lg font-bold">📊 لوحة المدير</button>
+                <button onclick="showPage('reports')" class="bg-white/20 hover:bg-white/30 px-4 py-2 rounded-lg font-bold">📁 التقارير</button>
+                <button onclick="showPage('settings')" class="bg-white/20 hover:bg-white/30 px-4 py-2 rounded-lg font-bold">⚙️ الإعدادات</button>
+                <button onclick="showPage('owner')" id="ownerTabBtn" class="bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-bold hidden">👑 المالك</button>
+            </div>
+        </div>
+
+        <!-- 3. شاشة تسجيل الموظف (عبر الرابط) -->
+        <div id="page-emp-kiosk" class="page active">
+            <div class="bg-white p-8 rounded-2xl card-shadow text-center max-w-md mx-auto mt-10">
+                <div class="text-3xl font-black text-gray-800 mb-2" id="liveTime">--:--:--</div>
+                <div class="text-lg text-gray-500 mb-8" id="liveDate">--</div>
+                
+                <h2 class="text-xl font-bold text-indigo-600 mb-2">مرحباً</h2>
+                <h1 class="text-3xl font-extrabold text-gray-900 mb-6" id="empNameDisplay">--</h1>
+
+                <div id="bioArea" class="mb-6">
+                    <button onclick="verifyBiometric()" class="w-full bg-gray-800 text-white p-6 rounded-2xl text-xl font-bold hover:bg-gray-900 shadow-lg flex flex-col items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" fill="currentColor" viewBox="0 0 16 16"><path d="M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M14 14V4.5L9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2zM9.5 1.5L13 5H9.5V1.5z"/></svg>
+                        تسجيل الحضور بالبصمة
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <button onclick="prepareAction('in')" id="btnIn" class="bg-green-600 text-white text-xl font-bold py-4 rounded-2xl hover:bg-green-700">✅ حضور</button>
+                    <button onclick="prepareAction('out')" id="btnOut" class="bg-red-600 text-white text-xl font-bold py-4 rounded-2xl hover:bg-red-700">🏁 انصراف</button>
+                </div>
+                <div id="kioskMsg" class="mt-6 text-xl font-bold text-blue-600 h-8"></div>
+            </div>
+        </div>
+
+        <!-- 4. لوحة المدير -->
+        <div id="page-dashboard" class="page">
+            <div class="bg-green-50 border-2 border-green-200 p-4 rounded-xl card-shadow mb-6">
+                <h3 class="text-lg font-bold mb-2 text-green-800">📥 استيراد بيانات الحضور من الواتساب</h3>
+                <p class="text-sm text-gray-600 mb-2">انسخ رسالة الموظف من الواتساب (مثل: SYNC#1#in#2024-05-20#1024) والصقها هنا لتحديث كشفك:</p>
+                <div class="flex gap-2">
+                    <textarea id="syncInput" rows="2" class="w-full p-2 border rounded text-sm" placeholder="الصق كود الاستيراد هنا..."></textarea>
+                    <button onclick="processSync()" class="bg-green-600 text-white p-2 rounded-lg font-bold whitespace-nowrap">استيراد</button>
+                </div>
+            </div>
+            <div class="bg-white p-4 rounded-2xl card-shadow overflow-x-auto mb-6">
+                <h3 class="text-lg font-bold mb-4 text-gray-800">سجل اليوم: <span id="todayDateDash"></span></h3>
+                <table class="w-full text-sm text-right">
+                    <thead class="bg-gray-800 text-white"><tr><th class="p-3">الموظف</th><th class="p-3">الفرع</th><th class="p-3">الحضور</th><th class="p-3">الانصراف</th><th class="p-3">الساعات</th><th class="p-3">الراتب</th></tr></thead>
+                    <tbody id="dashTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 5. صفحة التقارير -->
+        <div id="page-reports" class="page">
+            <div class="bg-white p-4 rounded-xl card-shadow mb-6 flex flex-wrap items-end gap-4">
+                <div><label class="text-sm font-bold">السنة</label><input type="number" id="repYear" class="w-full p-2 border rounded" placeholder="2024"></div>
+                <div><label class="text-sm font-bold">الشهر</label><select id="repMonth" class="w-full p-2 border rounded bg-white"></select></div>
+                <div><label class="text-sm font-bold">الفرع</label><select id="repBranch" class="w-full p-2 border rounded bg-white"></select></div>
+                <button onclick="runReport()" class="bg-blue-600 text-white p-2 rounded-lg font-bold h-fit">🔍 عرض التقرير</button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                <div class="bg-white p-4 rounded-xl card-shadow border-r-4 border-green-500"><p class="text-sm text-gray-500">أيام الحضور</p><p class="text-2xl font-black text-gray-800" id="rPresent">0</p></div>
+                <div class="bg-white p-4 rounded-xl card-shadow border-r-4 border-red-500"><p class="text-sm text-gray-500">أيام الغياب</p><p class="text-2xl font-black text-gray-800" id="rAbsent">0</p></div>
+                <div class="bg-white p-4 rounded-xl card-shadow border-r-4 border-indigo-500"><p class="text-sm text-gray-500">إجمالي الساعات</p><p class="text-2xl font-black text-gray-800" id="rHours">0</p></div>
+                <div class="bg-white p-4 rounded-xl card-shadow border-r-4 border-yellow-500"><p class="text-sm text-gray-500">إجمالي الراتب</p><p class="text-2xl font-black text-gray-800" id="rSalary">0</p></div>
+            </div>
+            <div class="bg-white p-4 rounded-2xl card-shadow overflow-x-auto">
+                <table class="w-full text-sm text-right"><thead class="bg-gray-800 text-white"><tr><th class="p-3">التاريخ</th><th class="p-3">الموظف</th><th class="p-3">الفرع</th><th class="p-3">الحضور</th><th class="p-3">الانصراف</th><th class="p-3">الساعات</th><th class="p-3">الراتب</th></tr></thead><tbody id="reportTableBody"></tbody></table>
+            </div>
+        </div>
+
+        <!-- 6. صفحة الإعدادات (تفتح مباشرة بدون باسوورد) -->
+        <div id="page-settings" class="page">
+            <div class="bg-white p-6 rounded-2xl card-shadow mb-6">
+                <h3 class="text-lg font-bold mb-4">إعدادات الشركة</h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                    <input type="text" id="companyNameInput" class="p-2 border rounded" placeholder="اسم الشركة">
+                    <input type="text" id="managerPhoneInput" class="p-2 border rounded" placeholder="رقم مدير الاستقبال (واتساب)">
+                    <input type="number" id="hourlyRateInput" class="p-2 border rounded" placeholder="قيمة الساعة (ج.م)">
+                </div>
+                <button onclick="saveCompanySettings()" class="bg-blue-600 text-white p-2 rounded-lg font-bold">حفظ إعدادات الشركة</button>
+            </div>
+
+            <div class="bg-white p-6 rounded-2xl card-shadow mb-6">
+                <h3 class="text-lg font-bold mb-4">إدارة الفروع</h3>
+                <div class="flex gap-2 mb-4"><input type="text" id="newBranchInput" class="p-2 border rounded flex-grow" placeholder="اسم الفرع"><button onclick="addBranch()" class="bg-indigo-600 text-white p-2 rounded-lg font-bold">إضافة</button></div>
+                <div id="branchesList" class="flex flex-wrap gap-2"></div>
+            </div>
+
+            <div class="bg-white p-6 rounded-2xl card-shadow mb-6">
+                <h3 class="text-lg font-bold mb-4">إدارة الموظفين وإرسال الروابط</h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                    <input type="text" id="newEmpName" class="p-2 border rounded" placeholder="اسم الموظف">
+                    <input type="text" id="newEmpPhone" class="p-2 border rounded" placeholder="رقم هاتفه (لإرسال الرابط)">
+                    <select id="newEmpBranch" class="p-2 border rounded bg-white"></select>
+                </div>
+                <button onclick="addEmployee()" class="bg-green-600 text-white p-2 rounded-lg font-bold mb-4">+ إضافة موظف</button>
+                <table class="w-full text-sm text-right">
+                    <thead class="bg-gray-200"><tr><th class="p-2">الاسم</th><th class="p-2">الفرع</th><th class="p-2">إجراء</th></tr></thead>
+                    <tbody id="employeesList"></tbody>
+                </table>
+                <p class="text-xs text-gray-400 mt-4">ملاحظة: سيُطلب منك إدخال كلمة مرور المدير (1234) عند محاولة حذف أي بيانات.</p>
+            </div>
+            <div class="bg-white p-6 rounded-2xl card-shadow"><button onclick="clearAllData()" class="bg-red-600 text-white p-3 rounded-lg font-bold">🗑️ مسح جميع البيانات وإعادة التفعيل</button></div>
+        </div>
+
+        <!-- 7. صفحة المالك -->
+        <div id="page-owner" class="page">
+            <div class="bg-white p-6 rounded-2xl card-shadow max-w-lg mx-auto text-center">
+                <h3 class="text-2xl font-bold mb-6 text-green-700">👑 لوحة تحكم المالك (مولد الأكواد)</h3>
+                <div class="space-y-2 mb-6">
+                    <button onclick="generateKey(2)" class="w-full bg-blue-600 text-white p-3 rounded-lg font-bold hover:bg-blue-700">توليد كود (يومين تجريبي)</button>
+                    <button onclick="generateKey(90)" class="w-full bg-indigo-600 text-white p-3 rounded-lg font-bold hover:bg-indigo-700">توليد كود (3 أشهر)</button>
+                    <button onclick="generateKey(365)" class="w-full bg-green-600 text-white p-3 rounded-lg font-bold hover:bg-green-700">توليد كود (سنة كاملة)</button>
+                </div>
+                <textarea id="generatedKey" class="w-full p-2 border-2 border-dashed border-green-400 rounded-lg text-center font-bold text-green-700 bg-white h-24" readonly placeholder="الكود سيظهر هنا"></textarea>
+                <button onclick="document.getElementById('generatedKey').select(); document.execCommand('copy'); alert('تم النسخ!')" class="mt-2 bg-gray-200 text-gray-700 p-2 rounded-lg font-bold w-full">نسخ الكود</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const OWNER_MASTER_KEY = "EMAD-OWNER";
+        let appData = {
+            company: { name: "", managerPhone: "", hourlyRate: 0 },
+            branches: [], employees: [], records: [],
+            adminPass: "1234"
+        };
+        let isOwner = false;
+        let currentEmpId = null; 
+
+        function loadData() {
+            const s = localStorage.getItem('attendance_sys_v10');
+            if(s) appData = JSON.parse(s);
+            if(!appData.records) appData.records = [];
+            if(!appData.adminPass) appData.adminPass = "1234";
+        }
+        function saveData() { localStorage.setItem('attendance_sys_v10', JSON.stringify(appData)); }
+        
+        function showPage(page) {
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.getElementById(`page-${page}`).classList.add('active');
+            if (page === 'dashboard') renderDashboard();
+            if (page === 'reports') populateReportFilters();
+            if (page === 'settings') renderSettings();
+        }
+
+        // ===== نظام التفعيل =====
+        function checkLicense() {
+            const exp = localStorage.getItem('att_license_exp');
+            if (!exp) return false;
+            return new Date(exp) > new Date();
+        }
+        function activateLicense() {
+            const input = document.getElementById('licenseInput').value.trim();
+            try {
+                const decoded = atob(input).split('').reverse().join('');
+                const parts = decoded.split('#');
+                if (parts.length == 2 && parts[0].startsWith("EMAD-LIC-")) {
+                    const expDate = parts[0].replace("EMAD-LIC-", "");
+                    if (new Date(expDate) > new Date()) {
+                        localStorage.setItem('att_license_exp', expDate);
+                        alert("تم تفعيل النظام بنجاح!"); location.reload();
+                    } else { document.getElementById('licenseError').classList.remove('hidden'); }
+                } else { document.getElementById('licenseError').classList.remove('hidden'); }
+            } catch(e) { document.getElementById('licenseError').classList.remove('hidden'); }
+        }
+
+        // ===== شاشة دخول المالك (المخفية) =====
+        function showOwnerLogin() {
+            document.getElementById('ownerLoginModal').classList.remove('hidden');
+            document.getElementById('ownerLoginModal').style.display = 'flex';
+            document.getElementById('ownerPassInput').value = '';
+            document.getElementById('ownerLoginError').classList.add('hidden');
+        }
+        function hideOwnerLogin() {
+            document.getElementById('ownerLoginModal').classList.add('hidden');
+            document.getElementById('ownerLoginModal').style.display = 'none';
+        }
+        function tryOwnerLogin() {
+            const pass = document.getElementById('ownerPassInput').value;
+            if (pass === OWNER_MASTER_KEY) {
+                isOwner = true;
+                hideOwnerLogin();
+                document.getElementById('licenseScreen').classList.add('hidden');
+                document.getElementById('appHeader').classList.remove('hidden');
+                document.getElementById('ownerTabBtn').classList.remove('hidden');
+                showPage('owner');
+            } else {
+                document.getElementById('ownerLoginError').classList.remove('hidden');
+            }
+        }
+
+        function generateKey(days) {
+            const exp = new Date(); exp.setDate(exp.getDate() + days);
+            const raw = `EMAD-LIC-${exp.toISOString().split('T')[0]}#COMPANY`;
+            document.getElementById('generatedKey').value = btoa(raw.split('').reverse().join(''));
+        }
+
+        // ===== الساعة =====
+        function startClock() {
+            const update = () => {
+                const now = new Date();
+                document.getElementById('liveTime').innerText = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                document.getElementById('liveDate').innerText = now.toLocaleDateString('ar-EG', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+            };
+            update(); setInterval(update, 1000);
+        }
+        function getTodayDateStr() { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`; }
+
+        // ===== شاشة الموظف (عبر الرابط) =====
+        function loadEmployeeKiosk(empId) {
+            const emp = appData.employees.find(e => e.id == empId);
+            if (!emp) { document.getElementById('empNameDisplay').innerText = "الموظف غير موجود"; return; }
+            
+            currentEmpId = emp.id;
+            document.getElementById('empNameDisplay').innerText = emp.name;
+            startClock();
+
+            const today = getTodayDateStr();
+            let rec = appData.records.find(r => r.empId == emp.id && r.date === today);
+            
+            document.getElementById('btnIn').classList.toggle('hidden', rec && rec.checkIn);
+            document.getElementById('btnOut').classList.toggle('hidden', !rec || !rec.checkIn || rec.checkOut);
+        }
+
+        let currentActionType = null;
+        function prepareAction(type) {
+            currentActionType = type;
+            const today = getTodayDateStr();
+            let rec = appData.records.find(r => r.empId == currentEmpId && r.date === today);
+            
+            if (type === 'in' && rec && rec.checkIn) { alert('سجلت حضورك اليوم!'); return; }
+            if (type === 'out' && (!rec || !rec.checkIn)) { alert('يجب تسجيل الحضور أولاً!'); return; }
+            if (type === 'out' && rec.checkOut) { alert('سجلت انصرافك اليوم!'); return; }
+
+            verifyBiometric();
+        }
+
+        async function verifyBiometric() {
+            const emp = appData.employees.find(e => e.id == currentEmpId);
+            if(!emp) return;
+            
+            const msgDiv = document.getElementById('kioskMsg');
+            const today = getTodayDateStr();
+            const nowTime = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+
+            let bioSuccess = true;
+            if (window.PublicKeyCredential) {
+                try {
+                    await navigator.credentials.get({
+                        publicKey: { challenge: new Uint8Array(16), timeout: 60000, userVerification: "required" }
+                    });
+                } catch (e) {
+                    bioSuccess = false;
+                }
+            }
+
+            if (bioSuccess) {
+                sendToManager(emp, currentActionType, today, nowTime);
+            } else {
+                msgDiv.innerText = 'فشل التحقق من البصمة، حاول مرة أخرى';
+                msgDiv.className = "mt-6 text-xl font-bold text-red-600 h-8";
+            }
+        }
+
+        function sendToManager(emp, type, date, time) {
+            const msgDiv = document.getElementById('kioskMsg');
+            const syncCode = `SYNC#${emp.id}#${type}#${date}#${time.replace(':','')}`;
+            
+            let waMsg = `تسجيل ${type === 'in' ? 'حضور' : 'انصراف'}: ${emp.name}\n`;
+            waMsg += `الوقت: ${time} - التاريخ: ${date}\n`;
+            waMsg += `الكود: ${syncCode}`;
+
+            let phone = appData.company.managerPhone.replace(/\D/g, '');
+            if (phone.startsWith('0')) phone = '20' + phone.substring(1);
+
+            msgDiv.innerText = 'جاري فتح واتساب لإرسال التسجيل للمدير...';
+            window.open(`https://wa.me/${phone}?text=${encodeURIComponent(waMsg)}`, '_blank');
+        }
+
+        // ===== استيراد البيانات =====
+        function processSync() {
+            const text = document.getElementById('syncInput').value.trim();
+            const lines = text.split('\n');
+            let importedCount = 0;
+
+            lines.forEach(line => {
+                const match = line.match(/SYNC#(\d+)#(in|out)#(\d{4}-\d{2}-\d{2})#(\d{3,4})/i);
+                if (match) {
+                    const empId = match[1];
+                    const type = match[2].toLowerCase();
+                    const date = match[3];
+                    let timeStr = match[4];
+                    const time = `${timeStr.substring(0, timeStr.length-2)}:${timeStr.substring(timeStr.length-2)}`;
+
+                    let rec = appData.records.find(r => r.empId == empId && r.date === date);
+                    if (!rec) {
+                        rec = { id: Date.now(), empId, date, checkIn: "", checkOut: "", hours: 0, salary: 0 };
+                        appData.records.push(rec);
+                    }
+
+                    if (type === 'in' && !rec.checkIn) {
+                        rec.checkIn = time; importedCount++;
+                    } else if (type === 'out' && !rec.checkOut && rec.checkIn) {
+                        rec.checkOut = time; importedCount++;
+                        const [inH, inM] = rec.checkIn.split(':').map(Number);
+                        const [outH, outM] = rec.checkOut.split(':').map(Number);
+                        let diff = (outH + outM/60) - (inH + inM/60);
+                        if (diff < 0) diff += 24;
+                        rec.hours = diff.toFixed(2);
+                        rec.salary = (diff * appData.company.hourlyRate).toFixed(2);
+                    }
+                }
+            });
+
+            saveData();
+            document.getElementById('syncInput').value = '';
+            alert(`تم استيراد ${importedCount} سجل بنجاح!`);
+            renderDashboard();
+        }
+
+        // ===== لوحة المدير =====
+        function renderDashboard() {
+            const today = getTodayDateStr();
+            document.getElementById('todayDateDash').innerText = today;
+            const tb = document.getElementById('dashTableBody');
+            const todayRecs = appData.records.filter(r => r.date === today);
+            if(todayRecs.length === 0) { tb.innerHTML = '<tr><td colspan="6" class="p-4 text-center text-gray-500">لا يوجد تسجيل اليوم</td></tr>'; return; }
+            tb.innerHTML = todayRecs.map(r => {
+                const emp = appData.employees.find(e => e.id == r.empId);
+                return `<tr class="border-b"><td class="p-3 font-bold">${emp ? emp.name : '-'}</td><td class="p-3">${emp ? emp.branch : '-'}</td><td class="p-3 text-green-600">${r.checkIn}</td><td class="p-3 text-red-600">${r.checkOut || '-'}</td><td class="p-3">${r.hours}</td><td class="p-3">${r.salary}</td></tr>`;
+            }).join('');
+        }
+
+        // ===== التقارير =====
+        function populateReportFilters() {
+            document.getElementById('repYear').value = new Date().getFullYear();
+            document.getElementById('repMonth').innerHTML = Array.from({length:12}, (_,i) => `<option value="${i+1}">${i+1}</option>`).join('');
+            document.getElementById('repMonth').value = new Date().getMonth() + 1;
+            document.getElementById('repBranch').innerHTML = `<option value="">الكل</option>` + appData.branches.map(b => `<option>${b}</option>`).join('');
+        }
+        function runReport() {
+            const y = parseInt(document.getElementById('repYear').value), m = parseInt(document.getElementById('repMonth').value);
+            const b = document.getElementById('repBranch').value;
+            let filtered = appData.records.filter(r => {
+                let [ry, rm] = r.date.split('-').map(Number);
+                let emp = appData.employees.find(em => em.id == r.empId);
+                return ry === y && rm === m && (!b || (emp && emp.branch === b));
+            });
+            let tH=0, tS=0; filtered.forEach(r => { tH += parseFloat(r.hours)||0; tS += parseFloat(r.salary)||0; });
+            let abs = 30 - filtered.length; if(abs<0) abs=0;
+            document.getElementById('rPresent').innerText = filtered.length;
+            document.getElementById('rAbsent').innerText = abs;
+            document.getElementById('rHours').innerText = tH.toFixed(2);
+            document.getElementById('rSalary').innerText = tS.toFixed(2);
+            const tb = document.getElementById('reportTableBody');
+            tb.innerHTML = filtered.length ? filtered.map(r => {
+                const emp = appData.employees.find(e => e.id == r.empId);
+                return `<tr class="border-b"><td class="p-3">${r.date}</td><td class="p-3 font-bold">${emp?emp.name:'-'}</td><td class="p-3">${emp?emp.branch:'-'}</td><td class="p-3 text-green-600">${r.checkIn}</td><td class="p-3 text-red-600">${r.checkOut}</td><td class="p-3">${r.hours}</td><td class="p-3">${r.salary}</td></tr>`;
+            }).join('') : '<tr><td colspan="7" class="p-4 text-center text-gray-500">لا توجد بيانات</td></tr>';
+        }
+
+        // ===== الإعدادات وإرسال الروابط =====
+        function renderSettings() {
+            document.getElementById('companyNameInput').value = appData.company.name;
+            document.getElementById('managerPhoneInput').value = appData.company.managerPhone;
+            document.getElementById('hourlyRateInput').value = appData.company.hourlyRate;
+            document.getElementById('branchesList').innerHTML = appData.branches.map(b => `<span class="bg-gray-200 px-3 py-1 rounded-full flex items-center gap-2">${b} <button onclick="deleteBranch('${b}')" class="text-red-500 font-bold">X</button></span>`).join('');
+            document.getElementById('newEmpBranch').innerHTML = appData.branches.map(b => `<option>${b}</option>`).join('');
+            
+            document.getElementById('employeesList').innerHTML = appData.employees.map(e => 
+                `<tr class="border-b">
+                    <td class="p-2 font-bold">${e.name}</td>
+                    <td class="p-2">${e.branch}</td>
+                    <td class="p-2">
+                        <button onclick="sendEmpLink('${e.id}', '${e.phone}')" class="bg-green-500 text-white px-3 py-1 rounded text-xs font-bold">📤 إرسال رابط التسجيل</button>
+                        <button onclick="deleteEmployee('${e.id}')" class="bg-red-500 text-white px-2 py-1 rounded text-xs mr-2">حذف</button>
+                    </td>
+                </tr>`
+            ).join('');
+        }
+        function saveCompanySettings() {
+            appData.company.name = document.getElementById('companyNameInput').value;
+            appData.company.managerPhone = document.getElementById('managerPhoneInput').value;
+            appData.company.hourlyRate = parseFloat(document.getElementById('hourlyRateInput').value) || 0;
+            document.getElementById('headerCompanyName').innerText = appData.company.name || "شركتي";
+            saveData(); alert('تم الحفظ');
+        }
+        
+        function verifyDeletePass() {
+            const pass = prompt("لتأكيد الحذف، أدخل كلمة مرور المدير (1234):");
+            if (pass === appData.adminPass || pass === OWNER_MASTER_KEY) return true;
+            if (pass !== null) alert("كلمة مرور خاطئة!");
+            return false;
+        }
+
+        function addBranch() { const v = document.getElementById('newBranchInput').value.trim(); if(v && !appData.branches.includes(v)) { appData.branches.push(v); saveData(); renderSettings(); document.getElementById('newBranchInput').value=''; } }
+        function deleteBranch(b) { 
+            if(verifyDeletePass()) { appData.branches = appData.branches.filter(x => x !== b); saveData(); renderSettings(); }
+        }
+        
+        function addEmployee() {
+            const n = document.getElementById('newEmpName').value.trim(), p = document.getElementById('newEmpPhone').value.trim(), b = document.getElementById('newEmpBranch').value;
+            if(n && p && b) {
+                appData.employees.push({id:Date.now().toString(),name:n,phone:p,branch:b});
+                saveData(); renderSettings();
+                document.getElementById('newEmpName').value=''; document.getElementById('newEmpPhone').value='';
+                alert('تم إضافة الموظف! اضغط على زر "إرسال رابط التسجيل" بجوار اسمه لإرسال الرابط له عبر الواتساب.');
+            } else { alert('الرجاء إدخال الاسم والهاتف والفرع'); }
+        }
+        function deleteEmployee(id) { 
+            if(verifyDeletePass()) { appData.employees = appData.employees.filter(e => e.id !== id); saveData(); renderSettings(); }
+        }
+
+        function sendEmpLink(empId, empPhone) {
+            const emp = appData.employees.find(e => e.id == empId);
+            if(!emp) return;
+            
+            const baseUrl = window.location.href.split('?')[0];
+            const empLink = `${baseUrl}?emp=${empId}`;
+            let waMsg = `مرحباً ${emp.name}\nهذا رابطك الخاص لتسجيل الحضور والانصراف:\n${empLink}\n\nاحفظ هذا الرابط واستخدمه يومياً.`;
+            
+            let phone = empPhone.replace(/\D/g, '');
+            if (phone.startsWith('0')) phone = '20' + phone.substring(1);
+            else if (phone.startsWith('1')) phone = '20' + phone;
+
+            window.open(`https://wa.me/${phone}?text=${encodeURIComponent(waMsg)}`, '_blank');
+        }
+
+        function clearAllData() { 
+            if(verifyDeletePass()) {
+                if(confirm("هل أنت متأكد من مسح كل البيانات؟ سيتم إعادة النظام لحالة التفعيل الأولى.")) { 
+                    localStorage.removeItem('attendance_sys_v10'); 
+                    localStorage.removeItem('att_license_exp'); 
+                    location.reload(); 
+                }
+            }
+        }
+
+        // ===== تشغيل النظام =====
+        loadData();
+        document.getElementById('headerCompanyName').innerText = appData.company.name || "شركتي";
+        
+        const urlParams = new URLSearchParams(window.location.search);
+        const empIdFromUrl = urlParams.get('emp');
+
+        if (empIdFromUrl) {
+            // وضع الموظف
+            document.getElementById('appHeader').classList.add('hidden');
+            showPage('emp-kiosk');
+            loadEmployeeKiosk(empIdFromUrl);
+        } else {
+            // وضع المدير
+            document.getElementById('appHeader').classList.remove('hidden');
+            if (isOwner) document.getElementById('ownerTabBtn').classList.remove('hidden');
+
+            if (checkLicense() || isOwner) {
+                showPage('dashboard');
+            } else {
+                document.getElementById('licenseScreen').classList.remove('hidden');
+            }
+        }
+    </script>
+</body>
+</html>
